@@ -1068,8 +1068,11 @@ def profile_depth(z, valid, wall, blocked, q, h1, down, n_man, min_h=0.05, min_s
     down      : Unterliegerzelle auf dem gefüllten Gelände (d8_down)
     trace     : Gefälle und Fließrichtung über so viele Zellen talwärts gemittelt
     half_width: Profil reicht höchstens so viele Zellen nach jeder Seite
-    tol       : Gelände, das mehr als tol unter dem Rinnentiefpunkt liegt, gehört nicht mehr
-                zum Profil (Hang); das Profil gilt dort als geschlossen (sichere Seite)
+    tol       : Gelände, das mehr als tol unter dem Rinnentiefpunkt liegt, nimmt Wasser auf
+                (gerechnet mit Sohle z0 − tol), bekommt von hier aber keine Tiefe zugewiesen
+
+    Der Abfluss des Profils ist die Summe der Zellen, deren Fließweg das Profil talwärts
+    quert. Zellen, deren Fließweg im Profil entlangläuft, würden sonst mehrfach zählen.
     """
     nr, nc = z.shape
     zf = z.ravel()
@@ -1131,23 +1134,24 @@ def profile_depth(z, valid, wall, blocked, q, h1, down, n_man, min_h=0.05, min_s
             w = 0.5 * (lo + hi)
             conv = 0.0
             qsum = 0.0
-            own = False
             for side in (-1, 1):
                 k = k0 if side == 1 else k0 - 1
                 while 0 <= k < m and prof[k] >= 0:
                     p = prof[k]
-                    if zf[p] >= w or zf[p] < z0 - tol:
+                    if zf[p] >= w:
                         break
-                    conv += (w - zf[p]) ** (5.0 / 3.0) / nf[p] * width
-                    qsum += qf[p]
-                    own = own or k == half_width
+                    bed = max(zf[p], z0 - tol)
+                    conv += (w - bed) ** (5.0 / 3.0) / nf[p] * width
+                    d = down[p]
+                    along = (k > 0 and d == prof[k - 1]) or (k < m - 1 and d == prof[k + 1])
+                    if d >= 0 and not along and (d // nc - p // nc) * dr + (d % nc - p % nc) * dc > 0:
+                        qsum += qf[p]
                     k += side
                 if side == 1:
                     kr = k
                 else:
                     kl = k
-            if not own:
-                qsum += qf[i]
+            qsum = max(qsum, qf[i])
             if conv * np.sqrt(s) < qsum:
                 lo = w
             else:
@@ -1155,6 +1159,6 @@ def profile_depth(z, valid, wall, blocked, q, h1, down, n_man, min_h=0.05, min_s
         w = hi
         for k in range(kl + 1, kr):
             p = prof[k]
-            if w - zf[p] > out[p]:
+            if zf[p] >= z0 - tol and w - zf[p] > out[p]:
                 out[p] = w - zf[p]
     return out.reshape(nr, nc)

@@ -65,7 +65,8 @@ Kontrolle: Oberflächenabfluss = in Senken + aus dem Gebiet (Fehler ≈ 1e-8 m³
   - Darüber: **Verteilung über das Querprofil.** Quer zur Fließrichtung (bis 40 m je
     Seite) wird der Wasserspiegel gesucht, bei dem der Normalabfluss im benetzten
     Geländeprofil den Abfluss aufnimmt. Gefälle über rund 10 m gemittelt; Gebäude und
-    Senkenwasser über 10 cm begrenzen das Profil, flachere Pfützen werden überströmt. Vorher floss der ganze Abfluss einer Rinne
+    Senkenwasser über 10 cm begrenzen das Profil, flachere Pfützen werden überströmt.
+    Tieferes Gelände daneben nimmt Wasser auf, jeder Fließweg zählt nur einmal. Vorher floss der ganze Abfluss einer Rinne
     rechnerisch durch einen 1 m breiten Streifen (Tiefen bis mehrere Meter).
 - Max. Wassertiefe = max(Senkenfüllung, Fließtiefe).
 
@@ -164,6 +165,9 @@ Einstellung: `web.markierung` in der Konfiguration; Liste: `markiert.json`.
 - Statisch: keine Ganglinien, keine Fließzeiten, kein Rückstau, kein Impuls.
   Die Regendauer wirkt nur über Kanalabschlag und Infiltration.
 - Fließtiefe ist eine Näherung für Normalabfluss, kein 2D-Ergebnis.
+- Fließtiefen an großen Einzugsgebieten sind Obergrenzen: Q = V/T lässt das ganze Volumen
+  in der Regendauer abfließen, und Gebäude begrenzen das Profil auch dort, wo Wasser um
+  sie herumfließen könnte (Beispiel Hüderbeek).
 - Bordsteine (10–12 cm) im DGM1 kaum abgebildet.
 - Innenhöfe ohne Durchfahrt in OSM erscheinen als abflusslose Senken.
 - Kein Zufluss von außerhalb des Rechengebiets (1 km Puffer).
