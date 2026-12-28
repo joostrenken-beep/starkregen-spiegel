@@ -90,6 +90,23 @@ def hazard_level(depth, ring_id, n, amin, grenzen):
     return lvl[1:]
 
 
+def depth_on_area(depth, ring_id, n, amin, cell_area=1.0):
+    """Tiefe je Gebäude (m), die im Ring auf mindestens amin m² erreicht oder
+    überschritten wird; 0, wenn der Ring kleiner ist."""
+    k = max(1, int(np.ceil(amin / cell_area)))
+    m = ring_id > 0
+    ids, d = ring_id[m], depth[m]
+    o = np.lexsort((-d, ids))
+    ids, d = ids[o], d[o]
+    start = np.searchsorted(ids, np.arange(1, n + 1), side="left")
+    pos = start + k - 1
+    out = np.zeros(n)
+    ok = pos < len(ids)
+    ok[ok] = ids[pos[ok]] == np.arange(1, n + 1)[ok]
+    out[ok] = d[pos[ok]]
+    return out
+
+
 def risk(gef, klasse, matrix):
     """Risikoklasse 0..3 aus Matrix[Gefährdung][Schutzwürdigkeit-1]."""
     M = np.array(matrix)

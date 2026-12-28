@@ -155,11 +155,12 @@ def buildings_geojson(buildings, scen_ids, bounds):
         out["sg"] = b["schutz_grund"]
         out["zz"] = b["schutzziel_szenario"]
     for s in scen_ids:
-        # kompakt: "Ampel|max cm|kleine Mulde|Gefährdung 0-3|Risiko 0-3"
+        # kompakt: "Ampel|cm am Haus (auf >= 5 m²)|kleine Mulde|Gefährdung 0-3|Risiko 0-3|tiefste Stelle cm"
         g = b[f"{s}_gef"] if has_risk else [0] * len(b)
         r = b[f"{s}_risiko"] if has_risk else [0] * len(b)
-        out[s] = [f"{int(a)}|{int(round(m * 100))}|{int(bool(k))}|{int(gg)}|{int(rr)}" for a, m, k, gg, rr in
-                  zip(b[f"{s}_ampel"], b[f"{s}_max_m"], b[f"{s}_kleine_mulde"], g, r)]
+        out[s] = [f"{int(a)}|{int(round(m * 100))}|{int(bool(k))}|{int(gg)}|{int(rr)}|{int(round(t * 100))}"
+                  for a, m, k, gg, rr, t in zip(b[f"{s}_ampel"], b[f"{s}_haus_m"], b[f"{s}_kleine_mulde"], g, r,
+                                                b[f"{s}_max_m"])]
         out[f"r_{s}"] = [int(x) for x in r]
         out[f"g_{s}"] = [int(x) for x in g]
     gj = json.loads(out.to_crs("EPSG:4326").to_json(drop_id=True))

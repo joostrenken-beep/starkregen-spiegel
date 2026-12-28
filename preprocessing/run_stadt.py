@@ -210,7 +210,7 @@ def export(cfg, blocks, work, outline, args):
         c = objs.geometry.centroid
         objs["x_utm"], objs["y_utm"] = c.x.round(1), c.y.round(1)
         keep = ["adresse", "building", "schutz", "schutz_grund", "schutzziel_szenario", "schutzziel_erreicht",
-                "max_risiko"] + [f"{s}_{k}" for s in sids for k in ("gef", "risiko", "max_m")] + ["x_utm", "y_utm"]
+                "max_risiko"] + [f"{s}_{k}" for s in sids for k in ("gef", "risiko", "haus_m", "max_m")] + ["x_utm", "y_utm"]
         objs.sort_values(["max_risiko", "schutz"], ascending=False)[keep].to_csv(
             out / "risiko_objektliste.csv", index=False, sep=";", decimal=",")
         stats["gebaeude_stadtgebiet"] = int(in_city.sum())
