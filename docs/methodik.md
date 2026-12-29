@@ -59,14 +59,25 @@ Kontrolle: Oberflächenabfluss = in Senken + aus dem Gebiet (Fehler ≈ 1e-8 m³
   eingebrannten DGM. Gefüllte Senken nehmen Wasser auf; Überläufe werden am
   Sattel wieder eingespeist.
 - Fließtiefe außerhalb von Senken: stationärer Abfluss am Regenende
-  Q = V/T, Normalabfluss breites Gerinne h = (n·q/√S)^(3/5),
-  n = 0,015 (versiegelt) bzw. 0,05 (unversiegelt), S ≥ 0,5 %.
+  Q = V/T, Normalabfluss nach Manning, n = 0,015 (versiegelt) bzw. 0,05
+  (unversiegelt), S ≥ 0,5 %.
+  - Flächenabfluss unter 5 cm: je 1-m-Zelle als breites Gerinne h = (n·q/√S)^(3/5).
+  - Darüber: **Verteilung über das Querprofil.** Quer zur Fließrichtung (bis 40 m je
+    Seite) wird der Wasserspiegel gesucht, bei dem der Normalabfluss im benetzten
+    Geländeprofil den Abfluss aufnimmt. Gefälle über rund 10 m gemittelt; Gebäude und
+    Senkenwasser über 10 cm begrenzen das Profil, flachere Pfützen werden überströmt.
+    Tieferes Gelände daneben nimmt Wasser auf, jeder Fließweg zählt nur einmal. Vorher floss der ganze Abfluss einer Rinne
+    rechnerisch durch einen 1 m breiten Streifen (Tiefen bis mehrere Meter).
 - Max. Wassertiefe = max(Senkenfüllung, Fließtiefe).
 
 ## 5. Gebäude-Ampel
 Ring 2 m um das Gebäude. Rot, wenn ≥ 30 cm, gelb, wenn ≥ 10 cm, jeweils auf
 **mindestens 5 m²** des Rings. Kleinere tiefe Stellen (Kellerabgang, Lichtschacht,
-DGM-Artefakt an der Wand) → eigener Hinweis „kleine Mulde am Haus“.
+DGM-Artefakt an der Wand) → eigener Hinweis „kleine Mulde am Haus“, wenn sie ≥ 30 cm
+und die Tiefe am Haus darunter liegt oder wenn sie ≥ 30 cm tiefer ist als diese.
+Haben mehrere Hausnummern in ALKIS denselben Grundriss, gelten dessen Werte für alle.
+Die angezeigte **Tiefe am Haus** folgt derselben 5-m²-Regel wie Ampel und
+Gefährdungsstufe; die tiefste Einzelstelle steht nur beim Hinweis zur Mulde.
 
 ## 6. Prüfung gegen die Hinweiskarte Starkregengefahren (BKG/NLWKN)
 Vergleichslauf mit deren Annahmen (100 mm/h, ohne Kanal/Versickerung), Stand
@@ -155,6 +166,9 @@ Einstellung: `web.markierung` in der Konfiguration; Liste: `markiert.json`.
 - Statisch: keine Ganglinien, keine Fließzeiten, kein Rückstau, kein Impuls.
   Die Regendauer wirkt nur über Kanalabschlag und Infiltration.
 - Fließtiefe ist eine Näherung für Normalabfluss, kein 2D-Ergebnis.
+- Fließtiefen an großen Einzugsgebieten sind Obergrenzen: Q = V/T lässt das ganze Volumen
+  in der Regendauer abfließen, und Gebäude begrenzen das Profil auch dort, wo Wasser um
+  sie herumfließen könnte (Beispiel Hüderbeek).
 - Bordsteine (10–12 cm) im DGM1 kaum abgebildet.
 - Innenhöfe ohne Durchfahrt in OSM erscheinen als abflusslose Senken.
 - Kein Zufluss von außerhalb des Rechengebiets (1 km Puffer).

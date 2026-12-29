@@ -1,6 +1,6 @@
 // PDF-Export: Gebäude-Steckbrief (A4 hoch) und Kartenausschnitt (A4 quer).
 // jsPDF wird erst beim ersten Export geladen, damit die App schnell startet.
-import { parse, GEF_TITEL, GEF_TXT, RISK_TXT, S_TXT } from './info.js';
+import { parse, tiefeTitel, tiefeHinweis, muldeTiefe, GEF_TITEL, GEF_TXT, RISK_TXT, S_TXT } from './info.js';
 import { tipsList, TIPP_STUFE, flaeche } from './steckbrief.js';
 
 const GEF_RGB = [[58, 157, 93], [242, 183, 5], [232, 89, 12], [165, 15, 21]];
@@ -142,7 +142,7 @@ export async function buildingPdf({ f, meta, sid, sb, map, markiert }) {
     { size: 9.5, color: MUTED, gap: 0.5 });
   w.text(`Erstellt am ${today()} · Berechnungsstand ${meta.stand}`, { size: 8.5, color: MUTED, gap: 3 });
 
-  w.box(GEF_RGB[cur.gef], `${GEF_TITEL[cur.gef]} (max. ${cur.cm} cm)`,
+  w.box(GEF_RGB[cur.gef], `${GEF_TITEL[cur.gef]} (${cur.tief === null ? 'max. ' : ''}${cur.cm} cm)`,
     `bei ${sc.mm} mm Regen in ${sc.dauer_h} h${sc.jaehrlichkeit ? ` - ${sc.jaehrlichkeit} (KOSTRA-DWD-2020)` : ''}`, cur.gef === 1);
   if (markiert) {
     w.text(`Rot markiert: höchstes Schutzgut (S4) mit mindestens 30 cm Wasser am Haus schon bei ${markiert.mm} mm in 1 h `
@@ -171,11 +171,11 @@ export async function buildingPdf({ f, meta, sid, sb, map, markiert }) {
     return { cells: [`${x.mm} mm/${x.dauer_h} h`, x.jaehrlichkeit || '', GEF_TXT[r.gef], p.s != null ? RISK_TXT[r.risk] : '-', `${r.cm} cm`],
       dots: [null, null, r.gef, p.s != null ? r.risk : null, null] };
   });
-  w.table(['Regen', 'Jährlichkeit', 'Wasser am Haus', 'Risiko', 'max. am Haus'], rows, [26, 52, 38, 32, 30],
+  w.table(['Regen', 'Jährlichkeit', 'Wasser am Haus', 'Risiko', tiefeTitel(cur)], rows, [26, 52, 38, 32, 30],
     meta.szenarien.findIndex((x) => x.id === sid));
-  w.text('"max. am Haus" = höchster Wert im 2-m-Streifen rund um das Gebäude.', { size: 8, color: MUTED });
+  w.text(tiefeHinweis(cur, meta.ampel?.min_flaeche_m2).replace(/[„“]/g, '"'), { size: 8, color: MUTED });
   if (cur.mulde) {
-    w.text('Direkt am Haus gibt es eine kleine, tiefe Mulde (z. B. Kellerabgang, Lichtschacht, abgesenkte Einfahrt). '
+    w.text(`Direkt am Haus gibt es eine kleine, tiefe Mulde${muldeTiefe(cur)}, z. B. Kellerabgang, Lichtschacht oder abgesenkte Einfahrt. `
       + 'Dort kann sich Wasser sammeln und ins Haus laufen.', { bold: true });
   }
 

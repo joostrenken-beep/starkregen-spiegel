@@ -132,6 +132,30 @@ def manning_depth(volume_m3: np.ndarray, slope: np.ndarray, duration_s: float,
     return np.power(n_manning * q / np.sqrt(s), 0.6)
 
 
+def flow_depth(h: Hierarchy, res: ScenarioResult, duration_s: float, n_manning, roof,
+               puddle_m: float = 0.10, **kw) -> np.ndarray:
+    """Fließtiefe (m) außerhalb der Senken, Abfluss über das Querprofil verteilt.
+
+    Startwert ist die 1-m-Rechnung (manning_depth); wo sie nennenswerte Tiefen liefert,
+    ersetzt sie hydro.profile_depth durch den Normalabfluss im Geländeprofil.
+    Senkenwasser begrenzt das Profil; Pfützen bis puddle_m Tiefe werden überströmt, sonst
+    würden kleine Unebenheiten in der Rinne das Profil künstlich einengen.
+    """
+    if h.cell_area != 1.0:
+        raise ValueError("flow_depth setzt 1-m-Zellen voraus")
+    n_man = np.ascontiguousarray(np.broadcast_to(np.asarray(n_manning, float), h.shape))
+    roof = np.ascontiguousarray(roof, dtype=np.bool_)
+    lake = res.lake_depth > 0.005
+    h1 = manning_depth(res.flow_volume, res.slope, duration_s, n_man)
+    h1[roof | lake | ~h.valid] = 0
+    surface = h.dem + np.where(lake, res.lake_depth, 0.0)
+    down = hydro.d8_down(hydro.fill_epsilon(h.dem, h.valid), h.valid)
+    flow = np.where(lake, 0.0, res.flow_volume) / duration_s
+    out = hydro.profile_depth(surface, h.valid, roof, roof | (res.lake_depth > puddle_m), flow,
+                              h1, down, n_man, **kw)
+    return np.where(lake & (out > 0), out + res.lake_depth, out)
+
+
 def breach_corridors(dem, valid, corridor, max_len=1000, min_depth=0.05, iterations=6,
                      max_cut=-1.0, dedupe_m=20.0):
     """Durchsticht Dämme nur innerhalb des Korridors (least-cost breaching, Lindsay 2016).

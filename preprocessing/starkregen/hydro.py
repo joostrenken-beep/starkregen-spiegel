@@ -1047,3 +1047,118 @@ def upstream(starts, ptr, idx, stamp, mark, cap):
                 out[n] = j
                 n += 1
     return out[:n], False
+
+
+# ---------------------------------------------------------------------------
+# 8. Fließtiefe über das Querprofil
+# ---------------------------------------------------------------------------
+@njit(cache=True)
+def profile_depth(z, valid, wall, blocked, q, h1, down, n_man, min_h=0.05, min_slope=0.005,
+                  half_width=40, trace=10, tol=0.2):
+    """Verteilt konzentrierten Abfluss über das Geländeprofil quer zur Fließrichtung.
+
+    Die 1-m-Rechnung (h1) führt den ganzen Abfluss einer Rinne durch eine Zelle. Hier wird
+    für jede Zelle mit h1 >= min_h das Querprofil gesucht und der Wasserspiegel w bestimmt,
+    bei dem der Normalabfluss (Manning) im benetzten Profil den Abfluss aufnimmt.
+
+    z         : Oberfläche, über die das Wasser fließt (Gelände bzw. Wasserspiegel von Pfützen)
+    wall      : Gebäude; dort endet auch der Fließweg
+    blocked   : Zellen, die nicht zum Profil gehören (Gebäude, tieferes Senkenwasser)
+    q         : Abfluss je Zelle (m³/s), h1: Tiefe der 1-m-Rechnung (m)
+    down      : Unterliegerzelle auf dem gefüllten Gelände (d8_down)
+    trace     : Gefälle und Fließrichtung über so viele Zellen talwärts gemittelt
+    half_width: Profil reicht höchstens so viele Zellen nach jeder Seite
+    tol       : Gelände, das mehr als tol unter dem Rinnentiefpunkt liegt, nimmt Wasser auf
+                (gerechnet mit Sohle z0 − tol), bekommt von hier aber keine Tiefe zugewiesen
+
+    Der Abfluss des Profils ist die Summe der Zellen, deren Fließweg das Profil talwärts
+    quert. Zellen, deren Fließweg im Profil entlangläuft, würden sonst mehrfach zählen.
+    """
+    nr, nc = z.shape
+    zf = z.ravel()
+    ok = (valid & ~blocked).ravel()
+    free = (valid & ~wall).ravel()
+    qf = q.ravel()
+    hf = h1.ravel()
+    nf = n_man.ravel()
+    out = hf.copy()
+    cand = np.flatnonzero((hf >= min_h) & ok)
+    for i in cand:
+        out[i] = 0.0
+    m = 2 * half_width + 1
+    prof = np.empty(m, dtype=np.int64)
+    for i in cand:
+        r = i // nc
+        c = i % nc
+        # Gefälle und Richtung aus dem Fließweg talwärts
+        j = i
+        length = 0.0
+        for _ in range(trace):
+            d = down[j]
+            if d < 0 or not free[d]:
+                break
+            length += DIST[1] if (d // nc == j // nc or d % nc == j % nc) else DIST[0]
+            j = d
+        if j == i:
+            out[i] = max(out[i], hf[i])
+            continue
+        s = max((zf[i] - zf[j]) / length, min_slope)
+        dr = float(j // nc - r)
+        dc = float(j % nc - c)
+        # Querrichtung, ganze Zellschritte entlang der längeren Achse
+        a = max(abs(dr), abs(dc))
+        pr, pc = dc / a, -dr / a
+        width = np.sqrt(pr * pr + pc * pc)
+        for k in range(m):
+            rr = r + int(np.floor((k - half_width) * pr + 0.5))
+            cc = c + int(np.floor((k - half_width) * pc + 0.5))
+            inside = 0 <= rr < nr and 0 <= cc < nc
+            prof[k] = rr * nc + cc if inside and ok[rr * nc + cc] else -1
+        # zum Tiefpunkt der Rinne rücken (höchstens 5 Zellen), am Hang bleiben
+        k0 = half_width
+        for _ in range(6):
+            best = k0
+            for kn in (k0 - 1, k0 + 1):
+                if 0 <= kn < m and prof[kn] >= 0 and zf[prof[kn]] < zf[prof[best]]:
+                    best = kn
+            if best == k0:
+                break
+            k0 = best
+        if abs(k0 - half_width) > 5:
+            k0 = half_width
+        z0 = zf[prof[k0]]
+        lo = z0
+        hi = z0 + max(hf[i], hf[prof[k0]]) + max(0.0, zf[i] - z0) + 0.01
+        kl = kr = k0
+        for _ in range(30):
+            w = 0.5 * (lo + hi)
+            conv = 0.0
+            qsum = 0.0
+            for side in (-1, 1):
+                k = k0 if side == 1 else k0 - 1
+                while 0 <= k < m and prof[k] >= 0:
+                    p = prof[k]
+                    if zf[p] >= w:
+                        break
+                    bed = max(zf[p], z0 - tol)
+                    conv += (w - bed) ** (5.0 / 3.0) / nf[p] * width
+                    d = down[p]
+                    along = (k > 0 and d == prof[k - 1]) or (k < m - 1 and d == prof[k + 1])
+                    if d >= 0 and not along and (d // nc - p // nc) * dr + (d % nc - p % nc) * dc > 0:
+                        qsum += qf[p]
+                    k += side
+                if side == 1:
+                    kr = k
+                else:
+                    kl = k
+            qsum = max(qsum, qf[i])
+            if conv * np.sqrt(s) < qsum:
+                lo = w
+            else:
+                hi = w
+        w = hi
+        for k in range(kl + 1, kr):
+            p = prof[k]
+            if zf[p] >= z0 - tol and w - zf[p] > out[p]:
+                out[p] = w - zf[p]
+    return out.reshape(nr, nc)

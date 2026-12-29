@@ -27,7 +27,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from starkregen import alkis, dgm, hydro, fetch, hwk, kostra, landcover, osm, plausi, preview, schutz, web_export  # noqa: E402
-from starkregen.model import analyse_terrain, breach_corridors, manning_depth, run_fill_spill  # noqa: E402
+from starkregen.model import analyse_terrain, breach_corridors, flow_depth, run_fill_spill  # noqa: E402
 
 
 def log(msg, t0=[time.time()]):
@@ -210,6 +210,11 @@ def run(cfg, bbox, show, out, args):
     write_tif(out / "dgm_eingebrannt.tif", np.where(valid, dem_b, np.nan), transform, crs)
 
     ring_id = landcover.building_ring(bid, cfg["gebaeude"]["ring_breite"])
+    # mehrere Hausnummern auf demselben Grundriss: alle bekommen dessen Werte
+    rep = landcover.shared_footprints(buildings) if buildings is not None else np.zeros(0, np.int64)
+    rep1 = np.concatenate([[0], rep + 1])
+    if len(rep) and (rep != np.arange(len(rep))).any():
+        log(f"{int((rep != np.arange(len(rep))).sum())} Gebäudeeinträge teilen sich einen Grundriss")
     inf_ras = None
     vb = cfg["abfluss"].get("versickerung_boden", {})
     if vb.get("aktiv") and quelle == "alkis" and not args.ohne_osm:
@@ -249,8 +254,7 @@ def run(cfg, bbox, show, out, args):
                                     ohne_verluste=sc.get("ohne_verluste", False), inf_mm_h=inf_ras)
         r_m = np.where(valid, r_m, 0.0)
         res = run_fill_spill(h, r_m, culverts, T * 3600)
-        flow_h = manning_depth(res.flow_volume, res.slope, T * 3600, nman, cell)
-        flow_h[res.lake_depth > 0.005] = 0
+        flow_h = flow_depth(h, res, T * 3600, nman, roof)
         depth = np.maximum(res.lake_depth, flow_h)
         depth[roof | ~valid] = 0
         if block:
@@ -273,11 +277,19 @@ def run(cfg, bbox, show, out, args):
             np.maximum.at(mx, ring_id[m], depth[m])
             a10 = np.bincount(ring_id[m], weights=(depth[m] >= amp["gelb_ab_m"]) * cell * cell, minlength=nb + 1)
             a30 = np.bincount(ring_id[m], weights=(depth[m] >= amp["rot_ab_m"]) * cell * cell, minlength=nb + 1)
+            mx, a10, a30 = mx[rep1], a10[rep1], a30[rep1]
             # Ampel: Tiefe muss auf mindestens amin m² des Rings erreicht werden
             ampel = np.where(a30 >= amin, 2, np.where(a10 >= amin, 1, 0))
-            mulde = (mx >= amp["rot_ab_m"]) & (a30 < amin)
+            # Wasser am Haus: Tiefe, die auf mindestens amin m² des Rings erreicht wird –
+            # dieselbe Regel wie bei Ampel und Gefährdungsstufe
+            haus = schutz.depth_on_area(depth, ring_id, nb, amin, cell * cell)[rep]
+            # kleine Mulde: eng begrenzte Stelle, deutlich tiefer als das übrige Wasser am Haus
+            tief = np.maximum(mx[1:] - haus, 0)
+            mulde = np.zeros(nb + 1, bool)
+            mulde[1:] = ((mx[1:] >= amp["rot_ab_m"]) & (haus < amp["rot_ab_m"])) | (tief >= 0.30)
             sid = sc["id"]
             buildings[f"{sid}_max_m"] = mx[1:].round(3)
+            buildings[f"{sid}_haus_m"] = haus.round(3)
             buildings[f"{sid}_flaeche_ab_gelb_m2"] = a10[1:].round(0)
             buildings[f"{sid}_flaeche_ab_rot_m2"] = a30[1:].round(0)
             buildings[f"{sid}_ampel"] = ampel[1:]
@@ -286,7 +298,7 @@ def run(cfg, bbox, show, out, args):
             bil["gebaeude_rot"] = int((ampel[1:] == 2).sum())
             bil["gebaeude_hinweis_kleine_mulde"] = int(mulde[1:].sum())
             if "schutz" in buildings:
-                gef = schutz.hazard_level(depth, ring_id, nb, amin, rcfg["gefaehrdung_grenzen_m"])
+                gef = schutz.hazard_level(depth, ring_id, nb, amin, rcfg["gefaehrdung_grenzen_m"])[rep]
                 ri = schutz.risk(gef, buildings["schutz"].to_numpy(), rcfg["matrix"])
                 buildings[f"{sid}_gef"] = gef
                 buildings[f"{sid}_risiko"] = ri
@@ -401,7 +413,7 @@ def run(cfg, bbox, show, out, args):
             c = objs.geometry.centroid
             objs["x_utm"], objs["y_utm"] = c.x.round(1), c.y.round(1)
             keep = ["adresse", "building", "schutz", "schutz_grund", "schutzziel_szenario", "schutzziel_erreicht",
-                    "max_risiko"] + [f"{x['id']}_{k}" for x in cfg["szenarien"] for k in ("gef", "risiko", "max_m")] \
+                    "max_risiko"] + [f"{x['id']}_{k}" for x in cfg["szenarien"] for k in ("gef", "risiko", "haus_m", "max_m")] \
                 + ["x_utm", "y_utm"]
             inside = (c.x >= show[0]) & (c.x <= show[2]) & (c.y >= show[1]) & (c.y <= show[3])
             objs[inside].sort_values(["max_risiko", "schutz"], ascending=False)[keep].to_csv(

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import numpy as np
+import shapely
 from rasterio.features import rasterize
 from scipy import ndimage
 
@@ -13,6 +14,23 @@ def rasterize_buildings(buildings, transform, shape):
     shapes = ((g, i + 1) for i, g in enumerate(buildings.geometry))
     return rasterize(shapes, out_shape=shape, transform=transform, fill=0,
                      dtype="int32", all_touched=False)
+
+
+def shared_footprints(buildings):
+    """Index des Gebäudes, das im ID-Raster für den Grundriss steht (je Gebäude).
+
+    ALKIS führt je Hausnummer einen Eintrag; mehrere können denselben Grundriss haben. Im
+    Raster bleibt nur der letzte übrig (rasterize_buildings) – dessen Werte gelten für alle.
+    """
+    n = len(buildings)
+    if n == 0:
+        return np.zeros(0, np.int64)
+    geom = shapely.normalize(shapely.set_precision(np.asarray(buildings.geometry.values, dtype=object), 0.01))
+    _, inv = np.unique(shapely.to_wkb(geom), return_inverse=True)
+    inv = inv.ravel()
+    last = np.zeros(inv.max() + 1, np.int64)
+    np.maximum.at(last, inv, np.arange(n))
+    return last[inv]
 
 
 def sealed_fraction(layers, transform, shape, cfg):
