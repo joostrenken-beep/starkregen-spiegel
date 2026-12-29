@@ -75,6 +75,7 @@ Ring 2 m um das Gebäude. Rot, wenn ≥ 30 cm, gelb, wenn ≥ 10 cm, jeweils auf
 **mindestens 5 m²** des Rings. Kleinere tiefe Stellen (Kellerabgang, Lichtschacht,
 DGM-Artefakt an der Wand) → eigener Hinweis „kleine Mulde am Haus“, wenn sie ≥ 30 cm
 und die Tiefe am Haus darunter liegt oder wenn sie ≥ 30 cm tiefer ist als diese.
+Haben mehrere Hausnummern in ALKIS denselben Grundriss, gelten dessen Werte für alle.
 Die angezeigte **Tiefe am Haus** folgt derselben 5-m²-Regel wie Ampel und
 Gefährdungsstufe; die tiefste Einzelstelle steht nur beim Hinweis zur Mulde.
 

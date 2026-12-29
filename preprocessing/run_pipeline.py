@@ -210,6 +210,11 @@ def run(cfg, bbox, show, out, args):
     write_tif(out / "dgm_eingebrannt.tif", np.where(valid, dem_b, np.nan), transform, crs)
 
     ring_id = landcover.building_ring(bid, cfg["gebaeude"]["ring_breite"])
+    # mehrere Hausnummern auf demselben Grundriss: alle bekommen dessen Werte
+    rep = landcover.shared_footprints(buildings) if buildings is not None else np.zeros(0, np.int64)
+    rep1 = np.concatenate([[0], rep + 1])
+    if len(rep) and (rep != np.arange(len(rep))).any():
+        log(f"{int((rep != np.arange(len(rep))).sum())} Gebäudeeinträge teilen sich einen Grundriss")
     inf_ras = None
     vb = cfg["abfluss"].get("versickerung_boden", {})
     if vb.get("aktiv") and quelle == "alkis" and not args.ohne_osm:
@@ -272,11 +277,12 @@ def run(cfg, bbox, show, out, args):
             np.maximum.at(mx, ring_id[m], depth[m])
             a10 = np.bincount(ring_id[m], weights=(depth[m] >= amp["gelb_ab_m"]) * cell * cell, minlength=nb + 1)
             a30 = np.bincount(ring_id[m], weights=(depth[m] >= amp["rot_ab_m"]) * cell * cell, minlength=nb + 1)
+            mx, a10, a30 = mx[rep1], a10[rep1], a30[rep1]
             # Ampel: Tiefe muss auf mindestens amin m² des Rings erreicht werden
             ampel = np.where(a30 >= amin, 2, np.where(a10 >= amin, 1, 0))
             # Wasser am Haus: Tiefe, die auf mindestens amin m² des Rings erreicht wird –
             # dieselbe Regel wie bei Ampel und Gefährdungsstufe
-            haus = schutz.depth_on_area(depth, ring_id, nb, amin, cell * cell)
+            haus = schutz.depth_on_area(depth, ring_id, nb, amin, cell * cell)[rep]
             # kleine Mulde: eng begrenzte Stelle, deutlich tiefer als das übrige Wasser am Haus
             tief = np.maximum(mx[1:] - haus, 0)
             mulde = np.zeros(nb + 1, bool)
@@ -292,7 +298,7 @@ def run(cfg, bbox, show, out, args):
             bil["gebaeude_rot"] = int((ampel[1:] == 2).sum())
             bil["gebaeude_hinweis_kleine_mulde"] = int(mulde[1:].sum())
             if "schutz" in buildings:
-                gef = schutz.hazard_level(depth, ring_id, nb, amin, rcfg["gefaehrdung_grenzen_m"])
+                gef = schutz.hazard_level(depth, ring_id, nb, amin, rcfg["gefaehrdung_grenzen_m"])[rep]
                 ri = schutz.risk(gef, buildings["schutz"].to_numpy(), rcfg["matrix"])
                 buildings[f"{sid}_gef"] = gef
                 buildings[f"{sid}_risiko"] = ri
